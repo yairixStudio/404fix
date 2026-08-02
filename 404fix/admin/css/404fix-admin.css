@@ -1,0 +1,323 @@
+/**
+ * 404Fix Admin Styles
+ */
+
+/* Dashboard */
+.fourohfourfix-dashboard {
+    max-width: 1200px;
+}
+
+.fourohfourfix-stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 20px;
+    margin: 20px 0;
+}
+
+.fourohfourfix-stat-card {
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 20px;
+    text-align: center;
+}
+
+.fourohfourfix-stat-number {
+    display: block;
+    font-size: 36px;
+    font-weight: 600;
+    color: #2271b1;
+    margin-bottom: 5px;
+}
+
+.fourohfourfix-stat-label {
+    display: block;
+    color: #666;
+    font-size: 14px;
+}
+
+/* Local AI Usage (dashboard card) */
+.fourohfourfix-usage-card {
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 20px;
+}
+
+.fourohfourfix-usage-card h2 {
+    margin-top: 0;
+}
+
+.fourohfourfix-usage-card .fourohfourfix-stat-number {
+    font-size: 24px;
+}
+
+/* Recent Pages */
+.fourohfourfix-recent-pages {
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 20px;
+}
+
+.fourohfourfix-recent-pages h2 {
+    margin-top: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+/* Quick Actions */
+.fourohfourfix-quick-actions {
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 20px;
+}
+
+.fourohfourfix-quick-actions h2 {
+    margin-top: 0;
+}
+
+.fourohfourfix-quick-actions .button {
+    margin-right: 10px;
+}
+
+/* Status Badges */
+.fourohfourfix-status {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 3px;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.fourohfourfix-status-publish {
+    background: #d4edda;
+    color: #155724;
+}
+
+.fourohfourfix-status-draft {
+    background: #fff3cd;
+    color: #856404;
+}
+
+.fourohfourfix-status-archived {
+    background: #e2e3e5;
+    color: #383d41;
+}
+
+/* Settings Page */
+.fourohfourfix-settings-tabs {
+    background: #fff;
+    border: 1px solid #ddd;
+    margin: 20px 0;
+}
+
+.fourohfourfix-tab-nav {
+    display: flex;
+    border-bottom: 1px solid #ddd;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+}
+
+.fourohfourfix-tab-nav li {
+    margin: 0;
+}
+
+.fourohfourfix-tab-nav a {
+    display: block;
+    padding: 12px 20px;
+    text-decoration: none;
+    color: #646970;
+    border-bottom: 2px solid transparent;
+}
+
+.fourohfourfix-tab-nav a:hover,
+.fourohfourfix-tab-nav a.active {
+    color: #2271b1;
+    border-bottom-color: #2271b1;
+}
+
+.fourohfourfix-tab-content {
+    padding: 20px;
+}
+
+.fourohfourfix-tab-panel {
+    display: none;
+}
+
+.fourohfourfix-tab-panel.active {
+    display: block;
+}
+
+/* Settings Cards */
+.fourohfourfix-settings-section {
+    margin-bottom: 30px;
+}
+
+.fourohfourfix-settings-section h3 {
+    margin-bottom: 15px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #eee;
+}
+
+.fourohfourfix-settings-row {
+    display: flex;
+    align-items: flex-start;
+    margin-bottom: 20px;
+}
+
+.fourohfourfix-settings-row label {
+    flex: 0 0 200px;
+    font-weight: 600;
+    padding-top: 5px;
+}
+
+.fourohfourfix-settings-row .field-wrapper {
+    flex: 1;
+}
+
+.fourohfourfix-settings-row .description {
+    display: block;
+    margin-top: 5px;
+    color: #666;
+    font-size: 13px;
+}
+
+/* Content Selection */
+.fourohfourfix-content-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+}
+
+.fourohfourfix-content-box {
+    background: #f9f9f9;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    padding: 15px;
+}
+
+.fourohfourfix-content-box h4 {
+    margin: 0 0 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.fourohfourfix-content-box .count {
+    font-weight: normal;
+    color: #666;
+    font-size: 12px;
+}
+
+.fourohfourfix-content-box select {
+    width: 100%;
+    height: 150px;
+}
+
+/* Redirects Page */
+.fourohfourfix-redirects-toggle {
+    background: #fff;
+    border: 1px solid #ddd;
+    padding: 15px 20px;
+    margin-bottom: 20px;
+    border-radius: 4px;
+}
+
+.fourohfourfix-redirects-toggle label {
+    font-weight: 600;
+}
+
+.fourohfourfix-add-redirect-form {
+    background: #fff;
+    border: 1px solid #ddd;
+    padding: 20px;
+    margin-bottom: 20px;
+    border-radius: 4px;
+}
+
+/* Meta Box */
+.fourohfourfix-meta-box {
+    font-size: 13px;
+}
+
+.fourohfourfix-meta-box h4 {
+    margin: 0 0 8px;
+    font-size: 13px;
+}
+
+.fourohfourfix-meta-box p {
+    margin: 0 0 8px;
+}
+
+.fourohfourfix-meta-box code {
+    font-size: 11px;
+    word-break: break-all;
+    background: #f0f0f0;
+    padding: 2px 5px;
+}
+
+.fourohfourfix-meta-section {
+    margin-bottom: 12px;
+}
+
+.fourohfourfix-content-selection {
+    margin-bottom: 10px;
+}
+
+.fourohfourfix-approved {
+    color: #00a32a;
+    font-weight: 600;
+}
+
+/* List Table Styles */
+.wp-list-table .column-original_url {
+    width: 25%;
+}
+
+.wp-list-table .column-status {
+    width: 10%;
+}
+
+.wp-list-table .column-visits {
+    width: 8%;
+}
+
+.wp-list-table .column-date {
+    width: 12%;
+}
+
+/* Responsive */
+@media screen and (max-width: 1024px) {
+    .fourohfourfix-stats {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .fourohfourfix-content-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .fourohfourfix-settings-row {
+        flex-direction: column;
+    }
+
+    .fourohfourfix-settings-row label {
+        margin-bottom: 5px;
+    }
+}
+
+@media screen and (max-width: 600px) {
+    .fourohfourfix-stats {
+        grid-template-columns: 1fr;
+    }
+
+    .fourohfourfix-tab-nav {
+        flex-wrap: wrap;
+    }
+}

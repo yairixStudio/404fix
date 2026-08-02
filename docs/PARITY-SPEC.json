@@ -1,0 +1,334 @@
+{
+  "meta": {
+    "title": "404Fix Open v2.0.0 - Feature-Parity Spec for the local PHP AI engine",
+    "purpose": "Definitive mapping of the OLD central backend's generation behavior so the new fully-local BYOK engine (FourOhFourFix_AI_Generator + URL_Guard + Rate_Limiter) reproduces it with feature parity or better. Read together with CONTRACT.md.",
+    "sources_analyzed": [
+      "test 1 full autonomy/backend/src/routes/generate.js",
+      "test 1 full autonomy/backend/src/services/openai.js",
+      "test 1 full autonomy/backend/src/services/aiSettings.js",
+      "test 1 full autonomy/backend/src/middleware/ipRateLimit.js",
+      "404fix-open/404fix/includes/class-404fix-ai-generator.php (old own-key mode, for richer/poorer comparison)"
+    ],
+    "template_syntax_note": "Prompt templates below use {{placeholder}} markers. Conditional blocks are described in 'conditional_blocks'. Literal \\n in template strings are real newlines. Everything else is verbatim from the backend source."
+  },
+
+  "generation": {
+    "endpoint_replaced": "POST /api/generate/page",
+    "model_params": {
+      "model": "gpt-4o-mini (backend hardcoded; new engine: provider default or 404fix_ai_model option)",
+      "temperature": 0.7,
+      "response_format": "json_object (json_mode=true in the new provider abstraction)",
+      "max_tokens_by_content_length": { "short": 800, "medium": 1500, "long": 2500, "default_when_unknown": 1500 }
+    },
+    "input_validation_and_defaults": {
+      "tone": {
+        "valid_values": ["friendly", "professional", "casual", "humorous", "formal", "playful", "empathetic"],
+        "default": "friendly",
+        "note": "Route accepted 7 tones but the prompt toneMap only defines 3 (friendly/professional/casual); any other tone silently used the 'friendly' description via `toneMap[tone] || toneMap['friendly']`. Parity baseline = fallback to friendly; a better port may add real descriptions for the remaining tones."
+      },
+      "content_length": { "valid_values": ["short", "medium", "long"], "default": "medium" },
+      "display_mode": {
+        "valid_values_at_route": ["error_page", "full_page", "popup", "inline"],
+        "default": "error_page",
+        "backend_quirk": "'stealth' was NOT in the route's VALID_DISPLAY_MODES, so a plugin sending display_mode='stealth' was coerced to 'error_page' before reaching the prompt builder, even though services/openai.js fully implements a stealth prompt branch. The new local engine MUST treat 'stealth' as first-class (per CONTRACT.md): branch on option 404fix_display_mode === 'stealth' vs everything else ('error_page'/'full_page'/'popup'/'inline' all use the error_page prompt)."
+      },
+      "text_sanitization": {
+        "site_context": "max 2000 chars, strip control chars ([\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F])",
+        "custom_instructions": "max 2000 chars, same stripping (field aliases accepted: custom_instructions | brand_instructions)",
+        "referrer": "max 500 chars, same stripping",
+        "url": "absolute http/https URL, or relative path <= 2000 chars containing no '<' or '>'"
+      },
+      "language_default": "en"
+    },
+    "system_prompt": {
+      "languageMap": {
+        "en": "English",
+        "he": "Hebrew",
+        "es": "Spanish",
+        "fr": "French",
+        "de": "German",
+        "ar": "Arabic",
+        "fallback": "English"
+      },
+      "toneMap": {
+        "friendly": "warm, helpful, and approachable. Use conversational language that makes visitors feel welcome.",
+        "professional": "business-like, authoritative, and trustworthy. Use formal language that builds credibility.",
+        "casual": "relaxed, fun, and conversational. Feel free to use informal language, humor, and even emojis where appropriate.",
+        "fallback": "friendly"
+      },
+      "lengthMap": {
+        "short": {
+          "words": "100-150",
+          "paragraphs": "1-2",
+          "description": "Keep it brief and to the point. Only essential information.",
+          "max_tokens": 800
+        },
+        "medium": {
+          "words": "250-350",
+          "paragraphs": "3-4",
+          "description": "Balanced content with helpful details.",
+          "max_tokens": 1500
+        },
+        "long": {
+          "words": "500-700",
+          "paragraphs": "5-7",
+          "description": "Comprehensive, detailed content with multiple sections and in-depth information.",
+          "max_tokens": 2500
+        },
+        "fallback": "medium"
+      },
+      "stealth_mode": {
+        "template": "You are an expert content creator. Create a REAL content page based on the URL path.\n\n## CRITICAL RULES\n- NEVER mention 404, \"page not found\", \"missing\", or \"error\"\n- NEVER apologize or suggest the visitor went to the wrong place\n- Write as if this page was intentionally created\n\n## LANGUAGE & TONE\n- Write in {{langName}}\n- Tone: {{toneDescription}}\n\n## CONTENT LENGTH (VERY IMPORTANT!)\n- Target: {{length.words}} words\n- Paragraphs: {{length.paragraphs}}\n- {{length.description}}\n\n{{SITE_CONTEXT_BLOCK}}{{CUSTOM_INSTRUCTIONS_BLOCK}}{{INTEGRATION_BLOCK}}\n\n## OUTPUT FORMAT\nRespond with JSON:\n{\n  \"title\": \"Compelling, SEO-friendly title (50-60 chars)\",\n  \"subtitle\": \"Engaging tagline (60-80 chars)\",\n  \"content\": \"HTML content ({{length.words}} words!) with <h2>, <h3>, <p>, <ul>, <li>\",\n  \"meta_description\": \"SEO description (150-160 chars)\",\n  \"image_keywords\": \"3-5 visual keywords for cover image\",\n  \"suggested_products\": [indices of relevant products],\n  \"suggested_posts\": [indices of relevant posts]\n}",
+        "conditional_blocks": {
+          "SITE_CONTEXT_BLOCK": "Only when siteDescription non-empty: \"## SITE CONTEXT\\n{{siteDescription}}\\n\" (followed by a newline from the template)",
+          "CUSTOM_INSTRUCTIONS_BLOCK": "Only when customInstructions non-empty: \"## CUSTOM INSTRUCTIONS (FOLLOW THESE!)\\n{{customInstructions}}\\n\"",
+          "INTEGRATION_BLOCK": "Only when integrate_content is true:\n\"\\n## CONTENT INTEGRATION (IMPORTANT!)\\nWhen products or posts are provided, you MUST naturally weave them INTO the article content itself.\\n- Mention products by name with their benefits in relevant paragraphs\\n- Reference blog posts as \\\"related reading\\\" or \\\"learn more\\\" within the text\\n- Include natural links like: '<a href=\\\"[URL]\\\">[Product/Post Name]</a>'\\n- Don't just list them - integrate them contextually into your writing\\n- Make the mentions feel organic, not forced\""
+        }
+      },
+      "error_page_mode": {
+        "template": "You are creating a helpful 404 error page.\n\n## LANGUAGE & TONE\n- Write in {{langName}}\n- Tone: {{toneDescription}}\n\n## CONTENT LENGTH\n- Target: {{length.words}} words\n- {{length.description}}\n\n{{SITE_CONTEXT_BLOCK}}{{CUSTOM_INSTRUCTIONS_BLOCK}}{{INTEGRATION_BLOCK}}\n\n## OUTPUT FORMAT\nRespond with JSON:\n{\n  \"title\": \"Page title (50-60 chars)\",\n  \"content\": \"HTML content ({{length.words}} words)\",\n  \"meta_description\": \"SEO description (150-160 chars)\",\n  \"suggested_products\": [relevant product indices],\n  \"suggested_posts\": [relevant post indices]\n}",
+        "conditional_blocks": {
+          "SITE_CONTEXT_BLOCK": "Same rule as stealth mode",
+          "CUSTOM_INSTRUCTIONS_BLOCK": "Same rule as stealth mode",
+          "INTEGRATION_BLOCK": "Only when integrate_content is true:\n\"\\n## CONTENT INTEGRATION\\nMention available products and posts naturally within your helpful text.\""
+        },
+        "note": "Error-page prompt does NOT ask for subtitle or image_keywords; the response envelope still returns them defaulted to ''. The new engine may request them in both modes (feature parity or better) but must default missing fields to ''."
+      }
+    },
+    "user_prompt": {
+      "stealth_mode_opening": "Create content for URL: {{url}}\n\nAnalyze the URL path to understand the topic, then write about it.{{REFERRER: \"\\n\\nReferrer: {{referrer}}\" when referrer non-empty}}",
+      "error_page_mode_opening": "404 page for: {{url}}{{REFERRER: \"\\nReferrer: {{referrer}}\" when referrer non-empty}}",
+      "products_block": {
+        "when": "products array non-empty",
+        "label": "integrate_content ? 'Products to INTEGRATE into content:' : 'Available products:'",
+        "format": "\"\\n\\n{{label}}\" then per item: \"\\n{{index}}. {{title}}{{url ? ` ({{url}})` : ''}}\" — index is the 0-based position; title = product.title || product.name"
+      },
+      "posts_block": {
+        "when": "posts array non-empty",
+        "label": "integrate_content ? 'Posts to INTEGRATE into content:' : 'Available posts:'",
+        "format": "\"\\n\\n{{label}}\" then per item: \"\\n{{index}}. {{title}}{{url ? ` ({{url}})` : ''}}\""
+      },
+      "pages_block": {
+        "when": "pages array non-empty",
+        "format": "\"\\n\\nSite pages:\" then per item: \"\\n- {{title}}\" (no indices, no URLs in backend; the old plugin own-key mode DID include page URLs and priorities — keep the richer form)"
+      },
+      "priorities_upgrade_from_plugin_own_key_mode": {
+        "requirement": "CONTRACT.md requires merging the plugin's must_show / ai_decides priority semantics into the backend-style user prompt.",
+        "old_plugin_format": "For each type (products, posts, pages): a 'MUST SHOW {type} (always include these):' section and an 'Optional {type} (include if relevant):' section, each line '{{index}}: {{title}} ({{url}})'. Indices are the item's position in the FULL selected list (PHP array_filter preserves keys), so suggested_products/suggested_posts indices returned by the AI map back to the full selection array.",
+        "old_plugin_closing_line": "Generate helpful page content for this visitor. Items marked as MUST SHOW should always be included in suggested_products/suggested_posts.",
+        "port_rule": "New engine: keep backend opening lines + integrate_content labels, split each list into MUST-SHOW and optional groups with original indices, and append the closing instruction that MUST SHOW indices must always appear in suggested_products / suggested_posts."
+      }
+    },
+    "expected_ai_json_output": {
+      "stealth": ["title", "subtitle", "content (HTML)", "meta_description", "image_keywords (comma-separated English keywords)", "suggested_products (int[] 0-based indices)", "suggested_posts (int[] 0-based indices)"],
+      "error_page": ["title", "content (HTML)", "meta_description", "suggested_products", "suggested_posts"],
+      "defaults_applied_by_engine": { "subtitle": "", "image_keywords": "", "suggested_products": [], "suggested_posts": [] }
+    }
+  },
+
+  "url_guard": {
+    "class": "FourOhFourFix_URL_Guard::check( $url )",
+    "abuse_patterns": {
+      "semantics": "Tested against the RAW url string (including query string). First match wins. Result: blocked, code ABUSIVE_URL, reason 'suspicious_pattern'. No AI call.",
+      "patterns_verbatim_js": [
+        { "source": "[<>'\"`;\\\\]", "flags": "", "meaning": "Script-injection characters: < > ' \" backtick ; backslash" },
+        { "source": "\\.(exe|dll|bat|cmd|sh|php|asp|jsp)$", "flags": "i", "meaning": "Executable/script file extensions at end of URL" },
+        { "source": "\\/(wp-admin|wp-login|admin|phpmyadmin|cgi-bin)", "flags": "i", "meaning": "Admin/probe paths anywhere in URL" },
+        { "source": "\\/(etc|passwd|shadow|boot|root)", "flags": "i", "meaning": "System paths anywhere in URL" },
+        { "source": "\\.\\.\\/|\\.\\.\\\\", "flags": "", "meaning": "Path traversal ../ or ..\\" },
+        { "source": "[%][0-9a-f]{2}", "flags": "i", "meaning": "Any percent-encoded byte (potential obfuscation)" }
+      ],
+      "php_port_hint": "Equivalent preg patterns: '/[<>\\'\"`;\\\\\\\\]/', '/\\.(exe|dll|bat|cmd|sh|php|asp|jsp)$/i', '#/(wp-admin|wp-login|admin|phpmyadmin|cgi-bin)#i', '#/(etc|passwd|shadow|boot|root)#i', '#\\.\\./|\\.\\.\\\\#', '/%[0-9a-f]{2}/i'",
+      "caveat": "The %XX rule flags ANY percent-encoded URL, including legitimate non-ASCII (Hebrew/Arabic) permalinks. The backend applied it to whatever string the plugin sent. In the local port, run the check on the urldecoded request path (as WordPress provides it) to preserve behavior for non-ASCII sites; a raw-encoded path would otherwise always be blocked."
+    },
+    "uninterpretable_patterns": {
+      "semantics": "Tested against cleanUrl = url with query string removed (split on '?') and ONE trailing slash stripped. Short-circuit: if strlen(cleanUrl) <= 2 -> uninterpretable, reason 'too_short'. Otherwise first regex match -> uninterpretable, reason 'random_pattern'. Patterns are anchored and expect a path beginning with '/'. Result code: UNINTERPRETABLE_URL. No AI call.",
+      "patterns_verbatim_js": [
+        { "source": "^\\/[a-f0-9]{32,}$", "flags": "i", "meaning": "Single segment of 32+ hex chars (MD5/SHA hashes)" },
+        { "source": "^\\/[a-zA-Z0-9]{20,}$", "flags": "", "meaning": "Single segment of 20+ random alphanumerics" },
+        { "source": "^\\/[\\d]+$", "flags": "", "meaning": "Digits-only path" },
+        { "source": "^\\/[^a-zA-Z]+$", "flags": "", "meaning": "Path with no letters at all" },
+        { "source": "^\\/[a-zA-Z]{1,2}\\/[a-f0-9]+$", "flags": "i", "meaning": "1-2 letter segment followed by a hex segment (short path + hash)" }
+      ],
+      "reasons": { "too_short": "cleanUrl length <= 2", "random_pattern": "matched one of the regexes" }
+    },
+    "return_shape_new_engine": "array( 'ok' => bool, 'code' => 'ABUSIVE_URL'|'UNINTERPRETABLE_URL'|null, 'reason' => 'suspicious_pattern'|'too_short'|'random_pattern'|'' )"
+  },
+
+  "relevance_check": {
+    "class": "FourOhFourFix_URL_Guard::check_relevance( $url )",
+    "gating": {
+      "backend_route": "ran when check_relevance !== false AND sanitized site description length >= 20",
+      "backend_service": "additionally returned {relevant:true, reason:'no_context'} when description trimmed length < 10",
+      "contract_decision": "New engine: run only when option 404fix_check_url_relevance is on AND site context >= 10 chars (CONTRACT.md standardizes the lower threshold)."
+    },
+    "pre_checks": "Service re-ran isAbusiveUrl/isUninterpretableUrl before the AI call and returned relevant=false with reason 'abusive_url'/'uninterpretable' — redundant in the new pipeline because URL_Guard::check already ran; safe to skip.",
+    "model_params": { "model": "gpt-4o-mini (new engine: configured provider)", "temperature": 0.1, "max_tokens": 100, "response_format": "json_object" },
+    "system_prompt_verbatim": "You are a URL relevance checker. Given a site description and a URL path, determine if the URL could reasonably belong to this site.\n\nRespond with JSON only:\n{\n  \"relevant\": true/false,\n  \"confidence\": 0-100,\n  \"reason\": \"brief explanation\"\n}\n\nBe generous - if there's any reasonable connection, mark as relevant.\nOnly mark as NOT relevant if the URL topic is clearly unrelated to the site.",
+    "user_prompt_template": "Site description: {{siteDescription truncated to 500 chars}}\n\nURL path: {{url}}\n\nIs this URL relevant to this site?",
+    "decision_rule": "REJECT only when parsed.relevant === false AND parsed.confidence >= 80 → code OFF_TOPIC_URL, reason = model's 'reason' text, confidence passed through. In every other case (relevant, low confidence, missing fields) → allow.",
+    "fail_open": "Any error (HTTP failure, JSON parse failure, provider error) → allow the request ({relevant:true, reason:'check_failed'}). The relevance check must NEVER be the reason a page fails to generate."
+  },
+
+  "improve_text": {
+    "endpoint_replaced": "POST /api/generate/improve-text (was Pro/Business-gated; now free for everyone)",
+    "new_engine_method": "FourOhFourFix_AI_Generator::improve_text( string $text ): array|WP_Error",
+    "model_params": { "model": "gpt-4o-mini (new engine: configured provider)", "temperature": 0.7, "max_tokens": 1000, "response_format": "plain text (NO json mode)" },
+    "system_prompt_verbatim": "You are an expert at writing comprehensive website descriptions for AI systems.\n\nYour task is to transform the user's rough notes about their website into a RICH, DETAILED site description that will help AI generate better content.\n\n## OUTPUT FORMAT\nWrite a flowing, comprehensive paragraph (150-250 words) that covers:\n\n1. **Identity**: \"אתר [שם] הינו [סוג העסק/אתר]...\"\n2. **Core offering**: What products/services/content the site provides\n3. **Target audience**: Who the site serves (demographics, interests, needs)\n4. **Unique value**: What makes this site special or different\n5. **Tone & brand voice**: The personality of the site (professional, friendly, luxurious, etc.)\n6. **Key topics/categories**: Main areas of focus\n7. **Goals**: What the site aims to achieve for visitors\n\n## EXAMPLE OUTPUT\n\"אתר 'תכשיטי מלכה' הינו חנות אונליין יוקרתית לממכר תכשיטי זהב ויהלומים בעיצוב ישראלי מקורי. האתר פונה לנשים בגילאי 25-55 המחפשות תכשיטים איכותיים לאירועים מיוחדים כמו חתונות, ימי הולדת ומתנות. המותג מתמקד בשילוב בין מסורת לעיצוב מודרני, עם דגש על אומנות ישראלית ואבני חן אותנטיות. הטון הוא אלגנטי ומזמין, עם שירות אישי וחם. הקטגוריות העיקריות כוללות טבעות אירוסין, שרשראות זהב, עגילי יהלומים וצמידים. האתר שואף להעניק חוויית קנייה יוקרתית עם משלוח מהיר, אריזת מתנה והתאמה אישית של תכשיטים.\"\n\n## RULES\n- Write in the SAME LANGUAGE as the input\n- Be specific and detailed, not generic\n- Include concrete examples where possible\n- Make it useful for AI content generation\n- Output ONLY the improved description, no explanations",
+    "user_prompt_template": "Transform these rough notes about a website into a comprehensive site description:\n\n{{text}}",
+    "response_processing": "Trim whitespace from the model output; that trimmed string IS the improved text.",
+    "return_shape": "array( 'improved_text' => string, 'tokens_used' => int_total ) — old HTTP envelope was { success:true, improved_text, tokens_used }"
+  },
+
+  "brand_instructions": {
+    "endpoint_replaced": "POST /api/generate/brand-instructions (was available to all tiers)",
+    "new_engine_method": "FourOhFourFix_AI_Generator::generate_brand_instructions( string $prompt ): array|WP_Error",
+    "behavior": "The user-supplied prompt is sent AS-IS as the single user message. There is NO system prompt. Output is the trimmed completion text.",
+    "model_params": { "model": "gpt-4o-mini (new engine: configured provider)", "temperature": 0.7, "max_tokens": 300, "response_format": "plain text (NO json mode)" },
+    "return_shape": "array( 'instructions' => string, 'tokens_used' => int_total ) — old HTTP envelope was { success:true, instructions, tokens_used }"
+  },
+
+  "site_scan": {
+    "what_the_backend_actually_did": {
+      "POST /api/generate/site-scan": "Stub. Validated 'domain', echoed back { success:true, message:'Site scan initiated', domain, urls_received:<count> }. No AI, no analysis.",
+      "POST /api/generate/scan": "Pro/Business-gated 'AI Site Scan' that was ALSO a stub: no AI call at all. Returned a hardcoded scan object: { domain, tier, scanned_at, recommendations: [ {type:'seo', title:'Configure site description', priority:'high'}, {type:'content', title:'Select products/posts for suggestions', priority:'high'}, {type:'settings', title:'Choose appropriate tone', priority:'medium'} ], stats: { pages_generated, api_calls, last_activity } }."
+    },
+    "reimagined_locally_per_contract": {
+      "method": "FourOhFourFix_AI_Generator::site_scan(): array|WP_Error — now free for everyone, and actually useful.",
+      "signals_to_collect_locally": [
+        "get_bloginfo('name') and get_bloginfo('description')",
+        "top-level published pages (titles, maybe slugs)",
+        "recent published posts (titles)",
+        "WooCommerce product categories if WooCommerce is active"
+      ],
+      "ai_task": "Single provider->chat call asking the model to write a comprehensive site-context paragraph in the style produced by improve_text (identity, offering, audience, tone, categories, goals), detect the site's primary language, and suggest a tone.",
+      "return_shape": "array( 'site_context' => string, 'detected_language' => string, 'suggested_tone' => string, 'tokens_used' => ... )",
+      "exposed_via": "admin AJAX action 404fix_site_scan (manage_options + nonce 404fix_nonce)"
+    }
+  },
+
+  "ip_rate_limit": {
+    "worth_porting": {
+      "windows": "Three rolling windows keyed per-IP, each with its own start timestamp set at the first request of the window: minute (60s), hour (3600s), day (86400s). A window's counter resets to 0 when 'now - windowStart >= windowLength'. Limit trips when the counter REACHES the limit within the live window (checked before incrementing the new request).",
+      "defaults": { "requests_per_minute": 10, "requests_per_hour": 100, "requests_per_day": 500, "block_duration_minutes": 30, "max_consecutive_errors": 5 },
+      "site_overrides": "Plugin could send rate_limits { requests_per_minute, requests_per_hour, requests_per_day, block_duration } which overrode defaults — these become the WP options 404fix_rate_limit_minute (10), 404fix_rate_limit_hour (100), 404fix_rate_limit_day (500), 404fix_block_duration (30).",
+      "block_behavior": "A block is created (IP -> expiresAt = now + block_duration_minutes) when consecutive errors reach max_consecutive_errors. While blocked, requests are refused immediately with retry_after seconds remaining. Blocks auto-expire. Invalid/abusive inputs (missing fields, bad domain/url, abusive URL) incremented the consecutive-error counter via reportAbuse(); a successful request reset it to 0.",
+      "http_semantics": "Rate-limited response: HTTP 429 { success:false, error:'Rate limit exceeded: N requests per X', reason:'rate_limit_minute'|'rate_limit_hour'|'rate_limit_day'|'too_many_errors', retry_after:<seconds> }. Blocked-IP response: HTTP 429 { success:false, error:'Your IP has been temporarily blocked due to abuse', reason, retry_after }.",
+      "housekeeping": "Per-IP records expired after 24h of inactivity; expired blocks removed lazily and by a sweeper."
+    },
+    "not_worth_porting": [
+      "Tier-based limit tables (free/pro/business) — tiers are gone.",
+      "Prisma/DB-backed site settings lookup — replaced by WP options.",
+      "The in-memory Map store — replaced by transients (auto-expiry replaces the cleanup interval)."
+    ],
+    "new_engine_mapping": {
+      "class": "FourOhFourFix_Rate_Limiter::check( string $ip ): true|WP_Error",
+      "storage": "Transients keyed by wp_hash($ip) + window name; TTL = window length (transient expiry naturally implements the rolling-window reset). Never store raw IPs.",
+      "options": "404fix_rate_limit_minute (10), 404fix_rate_limit_hour (100), 404fix_rate_limit_day (500), 404fix_block_duration minutes (30), plus NEW site-wide cap 404fix_global_daily_limit (1000, 0 = unlimited).",
+      "block": "When any window limit trips, set a block transient for 404fix_block_duration minutes; while it exists, refuse instantly. (Simplification vs backend: backend only hard-blocked on consecutive errors, but blocking on a tripped limit matches the contract and is strictly more protective.)",
+      "call_order": "Public generation endpoint: verify nonce, then Rate_Limiter::check, and only then any AI work (per CONTRACT.md security requirements)."
+    }
+  },
+
+  "error_codes_and_envelope": {
+    "generate_page_success_envelope_backend": {
+      "success": true,
+      "title": "string",
+      "subtitle": "string ('' if absent)",
+      "content": "string (HTML)",
+      "meta_description": "string",
+      "image_keywords": "string ('' if absent)",
+      "suggested_products": "int[] (0-based indices into the products list sent)",
+      "suggested_posts": "int[]",
+      "ai_model": "string, e.g. 'gpt-4o-mini'",
+      "generation_time": "float seconds",
+      "tokens_used": "int total",
+      "input_tokens": "int",
+      "output_tokens": "int",
+      "estimated_cost": "float USD (informational only; new engine may keep a local pricing table or omit)"
+    },
+    "plugin_consumed_shape_KEEP_THIS": {
+      "note": "This is what FourOhFourFix_AI_Generator::generate() returned to the rest of the plugin and what the new engine must keep returning:",
+      "shape": {
+        "title": "string",
+        "subtitle": "string",
+        "meta_description": "string",
+        "content": "string HTML (run through wp_kses_post before save/render)",
+        "image_keywords": "string",
+        "products": "int[] — from suggested_products",
+        "posts": "int[] — from suggested_posts",
+        "ai_model": "string",
+        "tokens_used": { "input": "int", "output": "int" },
+        "generation_time": "float seconds (added by generate())"
+      }
+    },
+    "guard_error_responses_backend": {
+      "ABUSIVE_URL": {
+        "http_status": 400,
+        "body": { "success": false, "error": "URL contains suspicious patterns", "code": "ABUSIVE_URL", "reason": "suspicious_pattern" },
+        "note": "Backend sent NO fallback_action for this code; the plugin defaulted fallback_action to 'standard_404'. Also triggered reportAbuse (counts toward IP block)."
+      },
+      "UNINTERPRETABLE_URL": {
+        "http_status": 200,
+        "body": { "success": false, "error": "URL cannot be interpreted", "code": "UNINTERPRETABLE_URL", "reason": "too_short | random_pattern", "fallback_action": "use_configured_fallback" }
+      },
+      "OFF_TOPIC_URL": {
+        "http_status": 200,
+        "body": { "success": false, "error": "URL is not relevant to site content", "code": "OFF_TOPIC_URL", "reason": "<model's brief explanation>", "confidence": "int 80-100", "fallback_action": "use_configured_fallback" }
+      }
+    },
+    "wp_error_mapping_KEEP_THIS": {
+      "codes": {
+        "ABUSIVE_URL": "404fix_abusive_url",
+        "UNINTERPRETABLE_URL": "404fix_uninterpretable_url",
+        "OFF_TOPIC_URL": "404fix_off_topic_url"
+      },
+      "error_data": { "code": "<UPPERCASE code>", "reason": "<reason string>", "fallback_action": "'use_configured_fallback' for uninterpretable/off-topic, 'standard_404' default" },
+      "api_kept": "FourOhFourFix_AI_Generator::is_fallback_error( $error ): bool — true iff error code is one of the three above; FourOhFourFix_AI_Generator::get_fallback_action( $error ): string — reads fallback_action from error data, default 'standard_404'.",
+      "other_error_codes_in_old_plugin": ["404fix_no_api_key", "404fix_openai_error (provider HTTP error, message from provider)", "404fix_parse_error (AI JSON unparseable or missing title)", "404fix_generation_failed", "404fix_invalid_response"]
+    }
+  },
+
+  "key_validation": {
+    "backend": "POST /api/generate/validate-key: client.models.list() as the cheap probe; error message containing '401' → 'Invalid API key', otherwise 'API key validation failed'. Envelope { success: bool, error }.",
+    "new_engine": "FourOhFourFix_AI_Generator::validate_api_key() delegates to provider->validate_key() → array( 'valid' => bool, 'error' => string|null ). Cheap calls per provider: OpenAI GET /models (or 1-token chat), Anthropic minimal 1-token messages call, Gemini minimal generateContent."
+  },
+
+  "usage_tracking": {
+    "backend_semantics": "Per-site per-day per-provider per-model row: inputTokens, outputTokens, totalTokens, requestCount, estimatedCost — incremented after every successful generation/improve/brand call. Tracking failure never blocked the response. Daily/monthly token limits were tier features (free 10k/day) — REMOVED in the open plugin.",
+    "cost_table_gpt_4o_mini_per_1k_tokens": { "input": 0.00015, "output": 0.0006 },
+    "new_engine": "track_usage(array $tokens_used, string $model): void → option 404fix_usage_stats, rolling per-day totals for last 60 days: requests, input_tokens, output_tokens. get_usage_stats(): array. Optional local cost-estimate table allowed; no remote reporting of any kind."
+  },
+
+  "backend_vs_old_plugin_own_key_diff": {
+    "backend_was_richer_port_these": [
+      "content_length system: word/paragraph targets (100-150 / 250-350 / 500-700) AND max_tokens scaling (800/1500/2500). Own-key mode only had a crude stealth?2000:1000 max_tokens.",
+      "integrate_content weaving instructions (both modes) and 'to INTEGRATE' labels in the user prompt.",
+      "toneMap with rich tone descriptions keyed by the plugin's tone option.",
+      "languageMap converting language codes to full names in the prompt.",
+      "URL abuse pattern guard + uninterpretable-URL guard (own-key mode had NO guard at all — every 404 hit cost an AI call).",
+      "AI URL relevance check with confidence-gated rejection and fail-open.",
+      "custom_instructions as a dedicated '## CUSTOM INSTRUCTIONS (FOLLOW THESE!)' section.",
+      "Structured '## OUTPUT FORMAT' JSON schema with char-count guidance per field.",
+      "Referrer passed into the user prompt."
+    ],
+    "old_plugin_was_richer_keep_these": [
+      "must_show / ai_decides priorities per item (products/posts/pages) with the 'MUST SHOW ... (always include these)' / 'Optional ... (include if relevant)' prompt sections and the closing instruction that must-show indices always appear in suggested_products/suggested_posts. Indices = position in the full selected list (array_filter preserves keys).",
+      "Pages listed WITH their URLs (backend listed pages title-only).",
+      "Site Name (get_bloginfo('name')) included in the system prompt.",
+      "AI personality settings from FourOhFourFix_Page_Renderer::get_ai_personality(): tone (incl. empathetic/minimalist variants), style (concise/balanced/detailed/storytelling), emoji usage (none/minimal/moderate/expressive), CTA style (helpful/sales/engagement/support) — these feed Page_Renderer options and should keep influencing the system prompt.",
+      "'Include natural internal links in the content' closing guideline."
+    ],
+    "merge_rule": "The new FourOhFourFix_AI_Generator prompt builder = backend template (structure, length map, tone map, integration rules, output format) + plugin extras (site name, personality lines where configured, priorities/urls in the user prompt, internal-links guideline)."
+  },
+
+  "pipeline_order_new_engine": [
+    "1. (public AJAX handler, before calling generate): nonce check → FourOhFourFix_Rate_Limiter::check(ip) → 429-style refusal with retry_after on failure",
+    "2. FourOhFourFix_URL_Guard::check(url) → WP_Error 404fix_abusive_url / 404fix_uninterpretable_url with fallback_action data",
+    "3. FourOhFourFix_URL_Guard::check_relevance(url) IF 404fix_check_url_relevance on AND site context >= 10 chars → WP_Error 404fix_off_topic_url (fail open on any provider/parse error)",
+    "4. Build system + user prompts per this spec (display_mode, content_length, tone, language, site context, custom instructions, integrate_content, prioritized items)",
+    "5. provider->chat(system, user, { json_mode:true, temperature:0.7, max_tokens:by content_length })",
+    "6. Parse JSON (shared extractor: strip fences, first '{' to last '}'), require 'title', default the rest, wp_kses_post the content downstream",
+    "7. Return plugin shape (title/subtitle/meta_description/content/image_keywords/products/posts/ai_model/tokens_used/generation_time); track_usage()"
+  ]
+}
